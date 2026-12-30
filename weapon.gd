@@ -1,6 +1,7 @@
 extends RigidBody3D
 const FX = preload("res://fx.gd")
 const Part = preload("res://part.gd")
+const Sfx = preload("res://sfx.gd")
 var holder: Node3D
 var kind := ""
 var gun := {}
@@ -96,10 +97,16 @@ func shoot() -> void:
 	if holder:
 		holder.buzz(1.0)
 
+var motor: AudioStreamPlayer3D
+
 func use(on: bool) -> void:
 	using = on
-	if on and not gun.is_empty() and wait <= 0.0:
-		shoot()
+	if kind == "chainsaw":
+		if motor == null:
+			motor = AudioStreamPlayer3D.new()
+			motor.stream = Sfx.stream("saw")
+			add_child(motor)
+		motor.playing = on
 
 func _physics_process(dt: float) -> void:
 	last_velocity = linear_velocity

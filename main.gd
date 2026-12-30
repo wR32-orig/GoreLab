@@ -3,6 +3,7 @@ const FX = preload("res://fx.gd")
 const Npc = preload("res://npc.gd")
 const Weapon = preload("res://weapon.gd")
 const Hand = preload("res://hand.gd")
+const Gun = preload("res://gun.gd")
 var origin := XROrigin3D.new()
 var camera := XRCamera3D.new()
 var hands: Array = []
@@ -14,15 +15,19 @@ func _ready() -> void:
 	if xr and xr.is_initialized():
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 		get_viewport().use_xr = true
+		if xr.get_display_refresh_rate() > 0.0:
+			Engine.physics_ticks_per_second = int(xr.get_display_refresh_rate())
 	add_child(origin)
 	origin.add_child(camera)
 	camera.position.y = 1.6
 	for side in ["left_hand", "right_hand"]:
 		var h = Hand.new()
 		h.tracker = side
-		h.pose = "grip"
+		h.pose = "aim"
 		origin.add_child(h)
 		hands.append(h)
+	hands[0].other = hands[1]
+	hands[1].other = hands[0]
 	var env := WorldEnvironment.new()
 	env.environment = Environment.new()
 	env.environment.background_mode = Environment.BG_COLOR
@@ -44,11 +49,15 @@ func _ready() -> void:
 	_static(Vector3(2.4, 0.9, 0.5), Vector3(0, 0.45, -0.8), FX.mat(Color(0.2, 0.12, 0.06)))
 	var names := ["shotgun", "pistol", "rifle", "chainsaw", "knife", "pan", "pencil"]
 	for i in names.size():
-		var w = Weapon.new()
-		w.build(names[i])
+		var is_gun: bool = names[i] in ["shotgun", "pistol", "rifle"]
+		var w = Gun.new() if is_gun else Weapon.new()
 		w.position = Vector3(-1.05 + i * 0.35, 1.05, -0.8)
 		w.add_to_group("grab")
 		add_child(w)
+		if is_gun:
+			w.setup(names[i])
+		else:
+			w.build(names[i])
 	spawn()
 	if "--selftest" in OS.get_cmdline_user_args():
 		selftest()
@@ -139,4 +148,24 @@ func selftest() -> void:
 	gun.shoot()
 	await wait(0.2)
 	check("real shotgun shot kills", npcs[1].dead)
+	var pistol = get_children().filter(func(c): return c is Gun and c.kind == "pistol")[0]
+	pistol.freeze = true
+	pistol.global_position = Vector3(3, 1.5, 3)
+	var mag = pistol.eject()
+	check("magazine ejects", pistol.mag == null and mag != null)
+	pistol.shoot()
+	pistol.wait = 0.0
+	pistol.shoot()
+	check("empty pistol stops firing", not pistol.chambered)
+	mag.ammo = 15
+	pistol.insert(mag)
+	await wait(0.3)
+	check("magazine inserts", pistol.mag == mag and mag.position.distance_to(pistol.well()) < 0.01)
+	pistol.pull(0.07)
+	pistol.let_go()
+	check("slide chambers round", pistol.chambered and mag.ammo == 14)
+	gun.chambered = false
+	gun.pull(0.07)
+	gun.let_go()
+	check("shotgun pump chambers", gun.chambered and gun.rounds == 5)
 	get_tree().quit(1 if has_meta("failed") else 0)

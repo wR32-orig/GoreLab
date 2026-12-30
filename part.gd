@@ -1,5 +1,6 @@
 extends RigidBody3D
 const FX = preload("res://fx.gd")
+const Sfx = preload("res://sfx.gd")
 var npc
 var parent_part
 var joint: Joint3D
@@ -32,12 +33,14 @@ func sever(impulse: Vector3) -> void:
 		FX.mesh(body, FX.ball(0.065), FX.mat(Color(0.35, 0.01, 0.01), 0.2), cap)
 		FX.mesh(body, FX.ball(0.022), FX.mat(Color(0.85, 0.8, 0.65)), cap * 1.25)
 	parent_part = null
+	Sfx.play(npc.get_parent(), "wet", wound)
 	apply_central_impulse(impulse)
 	FX.blood(npc.get_parent(), wound, 120)
 
 func burst_head(dir: Vector3) -> void:
 	var world: Node = npc.get_parent()
 	FX.blood(world, global_position, 120)
+	Sfx.play(world, "wet", global_position)
 	for i in 14:
 		var c := RigidBody3D.new()
 		var s := randf_range(0.02, 0.05)
