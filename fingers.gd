@@ -1,6 +1,8 @@
 extends MeshInstance3D
 # рука с пальцами: позы через blend shapes, плавные переходы
 const FX = preload("res://fx.gd")
+const Damage = preload("res://damage.gd")
+const Sfx = preload("res://sfx.gd")
 const Body = preload("res://body.gd")
 var hand: XRController3D
 var mount: Node3D
@@ -8,6 +10,8 @@ var curl := [0.1, 0.15, 0.15, 0.15, 0.15]
 var rest_offset := Vector3.ZERO
 var palm_local := Vector3.ZERO
 var side := -1.0
+var tip := Vector3.ZERO
+var inside: Node3D
 
 func setup(n: String, controller: XRController3D) -> void:
 	hand = controller
@@ -26,6 +30,7 @@ func setup(n: String, controller: XRController3D) -> void:
 	var roll := atan2(0.0, -side) - atan2(normal.y, normal.x)
 	mount.basis = Basis(Vector3.BACK, roll) * q
 	palm_local = Body.vec(d.palm) - Body.vec(d.c)
+	tip = Body.vec(d.tip) - Body.vec(d.c)
 
 # куда поставить ладонь: сбоку от рукояти того, что держим
 func _palm_target() -> Vector3:
@@ -62,3 +67,31 @@ func _process(dt: float) -> void:
 		set_blend_shape_value(i, curl[i])
 	var offset := _palm_target() - mount.basis * palm_local
 	mount.position = mount.position.lerp(offset, k)
+	_probe()
+
+# кончик указательного пальца в отверстии: идёт только по каналу и упирается в пулю
+func _probe() -> void:
+	position = Vector3.ZERO
+	if held_something():
+		inside = null
+		return
+	var at := global_transform * tip
+	for part in get_tree().get_nodes_in_group("grab"):
+		if not "wounds" in part or part.wounds.is_empty() or part.global_position.distance_to(at) > 0.4:
+			continue
+		var hit: Dictionary = Damage.probe(part, at)
+		if hit.is_empty():
+			continue
+		if inside != part:
+			inside = part
+			Sfx.play(part.npc.get_parent(), "wet", at)
+			FX.blood(part.npc.get_parent(), at, 14)
+		hand.buzz(0.25 + minf(hit.depth * 4.0, 0.5))
+		var push: Vector3 = hit.tip - at
+		if push.length() < 0.05:
+			global_position += push
+		return
+	inside = null
+
+func held_something() -> bool:
+	return is_instance_valid(hand.held)

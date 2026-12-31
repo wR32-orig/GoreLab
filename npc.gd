@@ -1,6 +1,7 @@
 extends Node3D
 const FX = preload("res://fx.gd")
 const Part = preload("res://part.gd")
+const Damage = preload("res://damage.gd")
 const Body = preload("res://body.gd")
 const Brain = preload("res://brain.gd")
 const Tear = preload("res://tear.gd")
@@ -20,9 +21,8 @@ signal punched
 func build(at: Vector3) -> void:
 	brain.pos = at
 	var tint := Color.from_hsv(randf(), randf_range(0.0, 0.35), randf_range(0.8, 1.3))
-	var skin := Body.skin_material()
 	for n in ["pelvis", "chest", "head", "armr", "arml", "handr", "handl", "thighr", "thighl", "shinr", "shinl"]:
-		_part(n, at, skin, tint)
+		_part(n, at, tint)
 	parts.chest.is_waist = true
 	parts.chest.health = 250.0
 	parts.head.is_head = true
@@ -34,7 +34,7 @@ func build(at: Vector3) -> void:
 		FX.mesh(parts.head, FX.ball(0.0125), white, at_eye)
 		FX.mesh(parts.head, FX.ball(0.0055), iris, at_eye + Vector3(0, 0, 0.0095))
 
-func _part(n: String, at: Vector3, skin: Material, tint: Color) -> void:
+func _part(n: String, at: Vector3, tint: Color) -> void:
 	var d: Dictionary = Body.get_data()[n]
 	var centre := Body.vec(d.c)
 	var p = Part.new()
@@ -47,15 +47,15 @@ func _part(n: String, at: Vector3, skin: Material, tint: Color) -> void:
 	shape.shape = Body.hull(n)
 	p.mass = Body.radius(n) * 50.0
 	p.add_child(shape)
-	var lines := FX.mat(Color(0.1, 1.0, 0.2, 0.12))
-	lines.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	lines.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	var view := FX.mesh(p, shape.shape.get_debug_mesh(), lines)
+	var view := FX.mesh(p, Body.hull_lines(n), Body.hitbox_material())
 	view.add_to_group("hitbox")
 	view.visible = get_parent().show_hitboxes
 	for other in parts.values():
 		p.add_collision_exception_with(other)
-	FX.mesh(p, Body.skin_mesh(n, tint), skin)
+	p.skin = Damage.material(tint)
+	FX.mesh(p, Body.skin_mesh(n), p.skin)
+	p.channels = MeshInstance3D.new()
+	p.add_child(p.channels)
 	var cloth := Color(d.col[0][0], d.col[0][1], d.col[0][2]) * 0.8
 	for other in d.caps:
 		var mat := FX.mat(cloth, 0.8)

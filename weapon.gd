@@ -75,6 +75,8 @@ func hit(body: Node) -> void:
 	if not holder or not gun.is_empty() or speed < 1.5 or not body is Part:
 		return
 	var point: Vector3 = body.global_position.lerp(global_position, 0.3)
+	if kind == "knife":
+		body.shot(kind, point, last_velocity.normalized(), 0.0)
 	body.hurt(power * speed / 1.5, point, last_velocity.normalized(), kind == "pan" and speed > 4.0, not kind in ["pan", "pencil"])
 	holder.buzz(0.8)
 
@@ -89,7 +91,9 @@ func shoot() -> void:
 		var r := get_world_3d().direct_space_state.intersect_ray(q)
 		if r and r.collider is Part:
 			var d: float = from.distance_to(r.position)
-			r.collider.hurt(gun.dmg if d < 6.0 else gun.dmg * 0.4, r.position, dir, kind == "shotgun" and d < 4.0)
+			r.collider.shot(kind, r.position, dir, d)
+			var torso: bool = kind == "shotgun" and r.collider.part_name in ["chest", "pelvis"]
+			r.collider.hurt(gun.dmg if d < 6.0 else gun.dmg * 0.4, r.position, dir, kind == "shotgun" and d < 4.0, not torso)
 		elif r and r.collider.has_method("shot"):
 			r.collider.shot()
 	var flash := OmniLight3D.new()

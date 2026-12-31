@@ -9,6 +9,7 @@ const Maps = preload("res://maps.gd")
 const Menu = preload("res://menu.gd")
 const Mag = preload("res://mag.gd")
 const Part = preload("res://part.gd")
+const Damage = preload("res://damage.gd")
 const Gun = preload("res://gun.gd")
 var origin := XROrigin3D.new()
 var camera := XRCamera3D.new()
@@ -62,6 +63,7 @@ func _ready() -> void:
 		h.toggle_menu.connect(func(): menu.toggle(camera))
 		h.menu = menu
 	red.color = Color(0.6, 0, 0, 0.0)
+	Damage.prepare(self)
 	load_map("bunker")
 	if "--shots" in OS.get_cmdline_user_args():
 		shots()
@@ -321,6 +323,32 @@ func selftest() -> void:
 	fake_hand(t, knife2.global_position, 0.0)
 	await wait(0.3)
 	check("opening hand releases", hands[1].held == null)
+	load_map("bunker")
+	await wait(0.3)
+	for n in npcs:
+		n.ai = false
+	var chest = npcs[0].parts.chest
+	var aim: Vector3 = chest.global_position + Vector3(0.05, 0, 0)
+	chest.shot("pistol", aim, Vector3.FORWARD, 2.0)
+	check("pistol leaves blind hole", chest.wounds.size() == 1 and chest.wounds[0].bullet and chest.channels.mesh.get_surface_count() == 2)
+	var thigh = npcs[0].parts.thighl
+	thigh.shot("rifle", thigh.global_position, Vector3.FORWARD, 2.0)
+	check("rifle leaves through hole", thigh.wounds.size() == 1 and thigh.wounds[0].r > 0.012 and not thigh.wounds[0].bullet)
+	var w: Dictionary = chest.wounds[0]
+	var mouth: Vector3 = chest.to_global(w.a + (w.b - w.a).normalized() * 0.045)
+	check("finger fits in wound", not Damage.probe(chest, mouth).is_empty() and Damage.probe(chest, mouth + Vector3(0.1, 0, 0)).is_empty())
+	var gun3 = weapons.filter(func(x): return x.kind == "shotgun")[0]
+	var body2 = npcs[1].parts.chest
+	gun3.freeze = true
+	gun3.global_position = body2.global_position + Vector3(0, -0.03, 1.2)
+	gun3.global_basis = Basis()
+	await wait(0.1)
+	gun3.shoot()
+	await wait(0.2)
+	check("shotgun blows a crater, torso stays", body2.wounds.any(func(x): return x.r > 0.1) and body2.joint != null and npcs[1].dead)
+	for i in 12:
+		chest.shot("pistol", aim, Vector3.FORWARD, 2.0)
+	check("wound count is limited", chest.wounds.size() == 8)
 	get_tree().quit(1 if has_meta("failed") else 0)
 
 func snap(name: String, pos: Vector3, at: Vector3) -> void:

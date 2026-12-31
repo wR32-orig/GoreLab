@@ -43,13 +43,31 @@ static func skin_mesh(n: String, tint := Color.WHITE) -> ArrayMesh:
 	meshes[key] = m
 	return m
 
+static var lines := {}
+static var line_material: StandardMaterial3D
+static func hull_lines(n: String) -> Mesh:
+	if n not in lines:
+		lines[n] = hull(n).get_debug_mesh()
+	return lines[n]
+
+static func hitbox_material() -> StandardMaterial3D:
+	if line_material == null:
+		line_material = StandardMaterial3D.new()
+		line_material.albedo_color = Color(0.1, 1.0, 0.2, 0.12)
+		line_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		line_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	return line_material
+
 static var hulls := {}
 static func hull(n: String) -> ConvexPolygonShape3D:
 	if n not in hulls:
 		hulls[n] = skin_mesh(n).create_convex_shape(true, true)
 	return hulls[n]
 
+static var shared_skin: StandardMaterial3D
 static func skin_material() -> StandardMaterial3D:
+	if shared_skin:
+		return shared_skin
 	var m := StandardMaterial3D.new()
 	m.vertex_color_use_as_albedo = true
 	m.vertex_color_is_srgb = true
@@ -65,9 +83,14 @@ static func skin_material() -> StandardMaterial3D:
 	m.normal_enabled = true
 	m.normal_scale = 0.35
 	m.normal_texture = noise
+	shared_skin = m
 	return m
 
+static var cap_cache := {}
 static func cap_mesh(n: String, other: String) -> ArrayMesh:
+	var key := n + "/" + other
+	if key in cap_cache:
+		return cap_cache[key]
 	var d: Dictionary = get_data()[n]
 	var centre := vec(d.c)
 	var v := PackedVector3Array()
@@ -78,7 +101,8 @@ static func cap_mesh(n: String, other: String) -> ArrayMesh:
 	for p in v:
 		st.add_vertex(p)
 	st.generate_normals()
-	return st.commit()
+	cap_cache[key] = st.commit()
+	return cap_cache[key]
 
 static func _arrays(d: Dictionary, v_src: Array, n_src: Array) -> Array:
 	var centre := vec(d.c)
