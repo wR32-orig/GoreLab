@@ -8,12 +8,14 @@ var other: XRController3D
 var racking: Node3D
 var rack_start := 0.0
 var button := false
+var mode_button := false
+signal switch_camera
 var held: RigidBody3D
 var gripping := false
 var triggering := false
 
 func _ready() -> void:
-	FX.mesh(self, FX.ball(0.04), FX.mat(Color(0.7, 0.5, 0.4)))
+	pass
 
 func buzz(strength: float) -> void:
 	trigger_haptic_pulse("haptic", 0.0, clampf(strength, 0.0, 1.0), 0.03, 0.0)
@@ -95,6 +97,10 @@ func _physics_process(dt: float) -> void:
 	if press and not button and held is Gun:
 		held.eject()
 	button = press
+	var mode_press := is_button_pressed("by_button")
+	if mode_press and not mode_button:
+		switch_camera.emit()
+	mode_button = mode_press
 	if is_instance_valid(racking):
 		racking.pull(racking.to_local(global_position).z - rack_start)
 	if held is Mag:

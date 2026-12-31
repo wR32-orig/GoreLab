@@ -3,6 +3,8 @@ const FX = preload("res://fx.gd")
 const Npc = preload("res://npc.gd")
 const Weapon = preload("res://weapon.gd")
 const Hand = preload("res://hand.gd")
+const Player = preload("res://player.gd")
+var player
 const Gun = preload("res://gun.gd")
 var origin := XROrigin3D.new()
 var camera := XRCamera3D.new()
@@ -12,6 +14,7 @@ var respawn := 0.0
 
 func _ready() -> void:
 	var xr := XRServer.find_interface("OpenXR")
+	print("GoreLab start, OpenXR ready: ", xr != null and xr.is_initialized())
 	if xr and xr.is_initialized():
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 		get_viewport().use_xr = true
@@ -28,12 +31,22 @@ func _ready() -> void:
 		hands.append(h)
 	hands[0].other = hands[1]
 	hands[1].other = hands[0]
+	player = Player.new()
+	origin.add_child(player)
+	player.setup(camera, hands)
+	for h in hands:
+		h.switch_camera.connect(player.next_mode)
 	var env := WorldEnvironment.new()
 	env.environment = Environment.new()
 	env.environment.background_mode = Environment.BG_COLOR
 	env.environment.background_color = Color(0.02, 0.02, 0.025)
 	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.environment.ambient_light_color = Color(0.3, 0.3, 0.35)
+	env.environment.ambient_light_color = Color(0.42, 0.42, 0.46)
+	env.environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	var fill := DirectionalLight3D.new()
+	fill.rotation = Vector3(-0.7, 0.5, 0)
+	fill.light_energy = 0.45
+	add_child(fill)
 	add_child(env)
 	var lamp := OmniLight3D.new()
 	lamp.position = Vector3(0, 3, -1)
@@ -59,6 +72,8 @@ func _ready() -> void:
 		else:
 			w.build(names[i])
 	spawn()
+	if "--shots" in OS.get_cmdline_user_args():
+		shots()
 	if "--selftest" in OS.get_cmdline_user_args():
 		selftest()
 
@@ -169,3 +184,21 @@ func selftest() -> void:
 	gun.let_go()
 	check("shotgun pump chambers", gun.chambered and gun.rounds == 5)
 	get_tree().quit(1 if has_meta("failed") else 0)
+
+func snap(name: String, pos: Vector3, at: Vector3) -> void:
+	camera.look_at_from_position(pos, at)
+	await get_tree().create_timer(0.4).timeout
+	get_viewport().get_texture().get_image().save_png("/home/claude/%s.png" % name)
+
+func shots() -> void:
+	hands[0].position = Vector3(-0.25, 1.2, -0.4)
+	hands[1].position = Vector3(0.25, 1.2, -0.4)
+	await snap("s_npc", Vector3(0.3, 1.55, -0.5), Vector3(0, 1.25, -2.3))
+	await snap("s_weapons", Vector3(0, 1.75, -0.25), Vector3(0, 0.95, -0.85))
+	camera.look_at_from_position(Vector3(0, 1.65, 0.1), Vector3(0, 1.2, -2.0))
+	player.next_mode()
+	player.next_mode()
+	await get_tree().create_timer(1.0).timeout
+	player.view.get_texture().get_image().save_png("/home/claude/s_feed.png")
+	await snap("s_bodycam", Vector3(0, 1.65, 0.1), Vector3(0, 1.2, -2.0))
+	get_tree().quit()

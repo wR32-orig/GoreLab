@@ -12,16 +12,28 @@ var support: Node3D = null  # вторая рука на цевье
 
 func setup(k: String) -> void:
 	build(k)
-	var steel := FX.mat(Color(0.3, 0.31, 0.34), 0.25, 0.9)
-	var size: Vector3 = {pistol = Vector3(0.037, 0.03, 0.17), rifle = Vector3(0.025, 0.025, 0.09), shotgun = Vector3(0.065, 0.055, 0.16)}[k]
-	slide = FX.mesh(self, FX.box(size), steel, slide_rest())
+	slide = MeshInstance3D.new()
+	add_child(slide)
+	slide.position = slide_rest()
+	if k == "pistol":
+		Models.prism(slide, [[0.1, 0.022], [-0.092, 0.022], [-0.092, -0.01], [-0.075, -0.018], [0.1, -0.018]], 0.032, Models.black)
+		Models.block(slide, Vector3(0.006, 0.01, 0.008), Vector3(0, 0.026, -0.082), Models.black)
+		Models.block(slide, Vector3(0.02, 0.01, 0.01), Vector3(0, 0.026, 0.09), Models.black)
+		for i in 5:
+			Models.block(slide, Vector3(0.034, 0.03, 0.003), Vector3(0, 0.003, 0.055 + i * 0.008), Models.poly)
+	elif k == "rifle":
+		Models.block(slide, Vector3(0.05, 0.012, 0.05), Vector3.ZERO, Models.steel)
+	else:
+		Models.rod(slide, 0.027, 0.15, Vector3.ZERO, Models.wood)
+		for i in 7:
+			Models.rod(slide, 0.029, 0.006, Vector3(0, 0, -0.06 + i * 0.02), Models.wood)
 	if k == "shotgun":
 		rounds = TUBE
 	else:
 		insert(_new_mag(), true)
 
 func slide_rest() -> Vector3:
-	return {pistol = Vector3(0, 0.055, -0.07), rifle = Vector3(0, 0.075, -0.02), shotgun = Vector3(0, -0.02, -0.38)}[kind]
+	return {pistol = Vector3(0, 0.04, -0.07), rifle = Vector3(0, 0.048, 0.07), shotgun = Vector3(0, -0.004, -0.38)}[kind]
 
 func well() -> Vector3:
 	return {pistol = Vector3(0, -0.05, 0), rifle = Vector3(0, -0.1, -0.18), shotgun = Vector3(0, -0.04, -0.1)}[kind]

@@ -1,6 +1,7 @@
 extends Node3D
 const FX = preload("res://fx.gd")
 const Part = preload("res://part.gd")
+const Body = preload("res://body.gd")
 const Tear = preload("res://tear.gd")
 var dead := false
 var parts := {}
@@ -9,59 +10,75 @@ var tear := Tear.new()
 var start := 0.0
 
 func build(at: Vector3) -> void:
-	var skin := FX.mat(Color.from_hsv(0.07, randf_range(0.3, 0.55), randf_range(0.55, 0.85)), 0.55)
-	var shirt := FX.mat(Color.from_hsv(randf(), 0.4, 0.35), 0.9)
-	var jeans := FX.mat(Color(0.08, 0.12, 0.22), 0.9)
-	_part("pelvis", "", at + Vector3(0, 0.98, 0), 0.13, 0.28, 0.0, jeans)
-	var chest = _part("chest", "pelvis", at + Vector3(0, 1.3, 0), 0.16, 0.42, 1.11, shirt)
-	chest.is_waist = true
-	chest.health = 250.0
-	var head = _part("head", "chest", at + Vector3(0, 1.67, 0), 0.11, 0.27, 1.53, skin)
-	head.is_head = true
-	for x in [-0.035, 0.035]:
-		FX.mesh(head, FX.ball(0.012), FX.mat(Color.BLACK, 0.1), Vector3(x, 0.02, 0.105))
-	FX.mesh(head, FX.ball(0.112), FX.mat(Color(0.08, 0.05, 0.03), 0.9), Vector3(0, 0.035, -0.015))
-	FX.mesh(head, FX.ball(0.02), skin, Vector3(0, -0.015, 0.11))
-	for s in [-1, 1]:
-		var n := "l" if s < 0 else "r"
-		_part("arm" + n, "chest", at + Vector3(s * 0.23, 1.31, 0), 0.055, 0.32, 1.47, shirt)
-		_part("hand" + n, "arm" + n, at + Vector3(s * 0.23, 0.98, 0), 0.042, 0.33, 1.15, skin)
-		_part("thigh" + n, "pelvis", at + Vector3(s * 0.095, 0.67, 0), 0.082, 0.42, 0.89, jeans)
-		_part("shin" + n, "thigh" + n, at + Vector3(s * 0.095, 0.24, 0), 0.062, 0.46, 0.47, jeans)
+	var tint := Color.from_hsv(randf(), randf_range(0.0, 0.35), randf_range(0.8, 1.3))
+	var skin := Body.skin_material()
+	for n in ["pelvis", "chest", "head", "armr", "arml", "handr", "handl", "thighr", "thighl", "shinr", "shinl"]:
+		_part(n, at, skin, tint)
+	parts.chest.is_waist = true
+	parts.chest.health = 250.0
+	parts.head.is_head = true
+	var white := FX.mat(Color(0.85, 0.83, 0.8), 0.15)
+	var iris := FX.mat(Color(0.09, 0.05, 0.02), 0.05)
+	var d: Dictionary = Body.get_data().head
+	for e in d.eyes:
+		var at_eye: Vector3 = Body.vec(e) - Body.vec(d.c)
+		FX.mesh(parts.head, FX.ball(0.0125), white, at_eye)
+		FX.mesh(parts.head, FX.ball(0.0055), iris, at_eye + Vector3(0, 0, 0.0095))
 
-func _part(n: String, to: String, pos: Vector3, r: float, h: float, joint_y: float, m: Material):
+func _part(n: String, at: Vector3, skin: Material, tint: Color) -> void:
+	var d: Dictionary = Body.get_data()[n]
+	var centre := Body.vec(d.c)
 	var p = Part.new()
 	p.npc = self
-	p.mass = r * 50.0
 	p.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
 	p.freeze = true
-	p.position = pos
+	p.position = at + centre
 	var shape := CollisionShape3D.new()
 	var c := CapsuleShape3D.new()
-	c.radius = r
-	c.height = maxf(h, r * 2.0)
+	c.radius = Body.radius(n)
+	var a := Body.vec(d.a)
+	var b := Body.vec(d.b)
+	var length := a.distance_to(b)
+	if n == "head":
+		length = 0.24
+	elif n.begins_with("hand"):
+		length *= 1.5
+	c.height = maxf(length, c.radius * 2.0)
 	shape.shape = c
+	if n != "head" and n != "pelvis" and n != "chest":
+		shape.basis = Basis(Quaternion(Vector3.UP, (a - b).normalized()))
+	p.mass = c.radius * 50.0
 	p.add_child(shape)
-	var cm := CapsuleMesh.new()
-	cm.radius = r
-	cm.height = c.height
-	cm.radial_segments = 16
-	FX.mesh(p, cm, m)
+	FX.mesh(p, Body.skin_mesh(n, tint), skin)
+	var cloth := Color(d.col[0][0], d.col[0][1], d.col[0][2]) * 0.8
+	for other in d.caps:
+		var mat := FX.mat(cloth, 0.8)
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		p.caps[other] = FX.mesh(p, Body.cap_mesh(n, other), mat)
 	add_child(p)
+	p.part_name = n
 	parts[n] = p
+	var to := ""
+	if n == "head" or n.begins_with("arm"):
+		to = "chest"
+	elif n == "chest" or n.begins_with("thigh"):
+		to = "pelvis"
+	elif n.begins_with("hand"):
+		to = "arm" + n.right(1)
+	elif n.begins_with("shin"):
+		to = "thigh" + n.right(1)
 	if to != "":
 		var parent = parts[to]
 		p.parent_part = parent
 		var j := ConeTwistJoint3D.new()
-		j.position = Vector3(pos.x, pos.y + joint_y - pos.y, pos.z)
-		j.rotation.z = -PI / 2.0
-		j.swing_span = 0.8
-		j.twist_span = 0.4
+		j.position = at + Body.vec(d.caps[to].c)
+		j.basis = Basis(Quaternion(Vector3.RIGHT, (centre - Body.vec(d.caps[to].c)).normalized()))
+		j.swing_span = 0.7
+		j.twist_span = 0.35
 		add_child(j)
 		j.node_a = j.get_path_to(parent)
 		j.node_b = j.get_path_to(p)
 		p.joint = j
-	return p
 
 func die() -> void:
 	if dead:

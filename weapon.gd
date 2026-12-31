@@ -1,6 +1,7 @@
 extends RigidBody3D
 const FX = preload("res://fx.gd")
 const Part = preload("res://part.gd")
+const Models = preload("res://models.gd")
 const Sfx = preload("res://sfx.gd")
 var holder: Node3D
 var kind := ""
@@ -55,6 +56,7 @@ func build(k: String) -> void:
 			power = 8.0
 			_box(Vector3(0.009, 0.009, 0.16), Vector3.ZERO, FX.mat(Color(0.95, 0.7, 0.05)))
 			_box(Vector3(0.007, 0.007, 0.02), Vector3(0, 0, -0.09), dark)
+	Models.build(self, k)
 	contact_monitor = true
 	max_contacts_reported = 6
 	continuous_cd = true
@@ -67,7 +69,6 @@ func _box(size: Vector3, pos: Vector3, m: Material, visual: Mesh = null) -> void
 	shape.shape = b
 	shape.position = pos
 	add_child(shape)
-	FX.mesh(self, visual if visual else FX.box(size), m, pos)
 
 func hit(body: Node) -> void:
 	var speed := last_velocity.length()

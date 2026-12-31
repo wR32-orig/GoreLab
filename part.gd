@@ -8,6 +8,8 @@ var is_head := false
 var is_waist := false
 var health := 100.0
 var holder: Node3D
+var part_name := ""
+var caps := {}
 
 func hurt(amount: float, point: Vector3, dir: Vector3, burst := false, can_sever := true) -> void:
 	npc.die()
@@ -28,10 +30,17 @@ func sever(impulse: Vector3) -> void:
 	var wound: Vector3 = joint.global_position
 	joint.queue_free()
 	joint = null
-	for body in [self, parent_part]:
-		var cap: Vector3 = body.to_local(wound)
-		FX.mesh(body, FX.ball(0.065), FX.mat(Color(0.35, 0.01, 0.01), 0.2), cap)
-		FX.mesh(body, FX.ball(0.022), FX.mat(Color(0.85, 0.8, 0.65)), cap * 1.25)
+	var flesh := FX.mat(Color(0.32, 0.008, 0.008), 0.12)
+	flesh.cull_mode = BaseMaterial3D.CULL_DISABLED
+	for pair in [[self, parent_part], [parent_part, self]]:
+		var body = pair[0]
+		var cap: MeshInstance3D = body.caps.get(pair[1].part_name)
+		if cap:
+			cap.material_override = flesh
+		var at: Vector3 = body.to_local(wound)
+		FX.mesh(body, FX.ball(0.016), FX.mat(Color(0.82, 0.76, 0.62), 0.4), at)
+		for i in 7:
+			FX.mesh(body, FX.ball(randf_range(0.008, 0.02)), flesh, at + Vector3(randf() - 0.5, randf() - 0.5, randf() - 0.5) * 0.05)
 	parent_part = null
 	Sfx.play(npc.get_parent(), "wet", wound)
 	apply_central_impulse(impulse)
