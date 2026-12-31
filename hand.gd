@@ -10,6 +10,10 @@ var rack_start := 0.0
 var button := false
 var mode_button := false
 signal switch_camera
+const HandTrack = preload("res://handtrack.gd")
+var tracked: Variant = null
+var grip_value := 0.0
+var trigger_value := 0.0
 signal toggle_menu
 var menu_button := false
 var menu: Node3D
@@ -84,7 +88,14 @@ func nearest() -> RigidBody3D:
 	return best
 
 func _physics_process(dt: float) -> void:
-	var grip := get_float("grip") > (0.3 if gripping else 0.7)
+	tracked = HandTrack.read(tracker == &"left_hand", self)
+	grip_value = get_float("grip")
+	trigger_value = get_float("trigger")
+	if tracked != null:
+		transform = tracked.transform
+		grip_value = tracked.grip
+		trigger_value = tracked.trigger
+	var grip := grip_value > ((0.35 if tracked != null else 0.3) if gripping else (0.6 if tracked != null else 0.7))
 	if grip != gripping:
 		gripping = grip
 		if grip:
@@ -92,8 +103,11 @@ func _physics_process(dt: float) -> void:
 				grab(nearest())
 		else:
 			release()
-	var trigger := get_float("trigger") > 0.6
-	var menu_press := is_button_pressed("menu_button") or (tracker == &"left_hand" and held == null and is_button_pressed("ax_button"))
+	var trigger := trigger_value > 0.6
+	# голой рукой по меню кликают щипком
+	if tracked != null and menu and menu.visible and tracker == &"right_hand":
+		trigger = tracked.pinch
+	var menu_press: bool = is_button_pressed("menu_button") or (tracker == &"left_hand" and held == null and is_button_pressed("ax_button")) or (tracker == &"left_hand" and held == null and tracked != null and tracked.menu)
 	if menu_press and not menu_button:
 		toggle_menu.emit()
 	menu_button = menu_press

@@ -305,6 +305,22 @@ func selftest() -> void:
 	var off := Vector3(0.45, 0, 0)
 	var miss: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(from + off, target3.global_position + off))
 	check("hitbox follows body shape", on.get("collider") == target3 and miss.get("collider") != target3)
+	var t := XRHandTracker.new()
+	t.name = &"/user/hand_tracker/right"
+	XRServer.add_tracker(t)
+	load_map("bunker")
+	clear_npcs()
+	await wait(0.3)
+	var knife2 = weapons.filter(func(w): return w.kind == "knife")[0]
+	fake_hand(t, knife2.global_position, 0.0)
+	await wait(0.3)
+	check("open hand does not grab", hands[1].tracked != null and hands[1].held == null)
+	fake_hand(t, knife2.global_position, 1.2)
+	await wait(0.5)
+	check("fist grabs with hand tracking", hands[1].held == knife2)
+	fake_hand(t, knife2.global_position, 0.0)
+	await wait(0.3)
+	check("opening hand releases", hands[1].held == null)
 	get_tree().quit(1 if has_meta("failed") else 0)
 
 func snap(name: String, pos: Vector3, at: Vector3) -> void:
@@ -340,3 +356,25 @@ func shots() -> void:
 	menu.toggle(camera)
 	await snap("s_menu", menu.global_position + menu.global_basis.z * 0.75, menu.global_position)
 	get_tree().quit()
+
+# правая рука из суставов: ладонь вниз, пальцы вперёд, bend - сгиб каждого сустава
+func fake_hand(t: XRHandTracker, palm: Vector3, bend: float) -> void:
+	var at: Vector3 = origin.to_local(palm + Vector3(-0.028, 0, -0.015))
+	var put := func(j: int, p: Vector3): t.set_hand_joint_transform(j, Transform3D(Basis(), at + p))
+	put.call(XRHandTracker.HAND_JOINT_WRIST, Vector3(0, 0, 0.045))
+	var chains := [[XRHandTracker.HAND_JOINT_INDEX_FINGER_METACARPAL, -0.025], [XRHandTracker.HAND_JOINT_MIDDLE_FINGER_METACARPAL, 0.0], [XRHandTracker.HAND_JOINT_RING_FINGER_METACARPAL, 0.018], [XRHandTracker.HAND_JOINT_PINKY_FINGER_METACARPAL, 0.034]]
+	for c in chains:
+		var p := Vector3(c[1] * 0.5, 0, 0.02)
+		var dir := Vector3(0, 0, -1)
+		for i in 5:
+			put.call(c[0] + i, p)
+			if i == 0:
+				p = Vector3(c[1], 0, -0.045)
+			else:
+				if i > 0:
+					dir = dir.rotated(Vector3.RIGHT, -bend)
+				p += dir * 0.028
+	for i in 4:
+		put.call([XRHandTracker.HAND_JOINT_THUMB_METACARPAL, XRHandTracker.HAND_JOINT_THUMB_PHALANX_PROXIMAL, XRHandTracker.HAND_JOINT_THUMB_PHALANX_DISTAL, XRHandTracker.HAND_JOINT_THUMB_TIP][i], Vector3(-0.04 - i * 0.02, 0, 0.02 - i * 0.02))
+	t.has_tracking_data = true
+	t.hand_tracking_source = XRHandTracker.HAND_TRACKING_SOURCE_UNOBSTRUCTED

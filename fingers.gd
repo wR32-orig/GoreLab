@@ -35,11 +35,13 @@ func _palm_target() -> Vector3:
 
 func targets() -> Array:
 	var held = hand.held if is_instance_valid(hand.held) else null
-	var grip := clampf(hand.get_float("grip"), 0.0, 1.0)
-	var trigger := clampf(hand.get_float("trigger"), 0.0, 1.0)
+	var grip := clampf(hand.grip_value, 0.0, 1.0)
+	var trigger := clampf(hand.trigger_value, 0.0, 1.0)
 	if is_instance_valid(hand.racking):
 		return [0.55, 0.7, 0.8, 0.9, 0.9]
 	if held == null:
+		if hand.tracked != null:
+			return hand.tracked.curls
 		var thumb := 0.55 if hand.is_button_pressed("ax_button") or hand.is_button_pressed("primary_click") else 0.1
 		return [thumb, maxf(0.08, trigger), maxf(0.12, grip), maxf(0.16, grip), maxf(0.2, grip)]
 	if "chambered" in held:  # огнестрел: палец на спуске
