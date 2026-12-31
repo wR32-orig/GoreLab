@@ -18,7 +18,11 @@ uniform vec3 tint = vec3(1.0);
 uniform int count = 0;
 uniform vec4 from[8];
 uniform vec4 to[8];
-uniform sampler2D grain : hint_normal;
+uniform int cut_count = 0;
+uniform vec4 cut_a[3];
+uniform vec4 cut_b[3];
+uniform vec3 cut_seed;
+uniform bool is_piece = false;
 varying vec3 lp;
 varying vec3 ln;
 void vertex() { lp = VERTEX; ln = NORMAL; }
@@ -30,6 +34,14 @@ float noise(vec3 p) {
 }
 void fragment() {
 	float wet = 0.0;
+	for (int i = 0; i < cut_count; i++) {
+		vec3 q = lp - cut_a[i].xyz;
+		float jag = (noise(lp * 22.0 + cut_seed[i]) - 0.5) * 0.085 + (noise(lp * 75.0 + cut_seed[i]) - 0.5) * 0.028 + (noise(lp * 220.0) - 0.5) * 0.008;
+		float side = max(dot(q, cut_b[i].xyz) - cut_b[i].w + jag, length(q) - cut_a[i].w - jag);
+		bool wanted = is_piece && i == cut_count - 1;
+		if (wanted ? side >= 0.0 : side < 0.0) discard;
+		wet = max(wet, 1.0 - smoothstep(0.004, 0.022, abs(side)));
+	}
 	for (int i = 0; i < count; i++) {
 		vec3 a = from[i].xyz; vec3 ab = to[i].xyz - a;
 		float t = clamp(dot(lp - a, ab) / max(dot(ab, ab), 1e-6), 0.0, 1.0);

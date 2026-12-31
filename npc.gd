@@ -14,6 +14,7 @@ var brain := Brain.new()
 var ai := true
 var hp := 100.0
 var limp := 1.0
+var last_pull := Vector3.ZERO
 var rest := {}
 var pivot := {}
 signal punched
@@ -148,7 +149,9 @@ func _physics_process(dt: float) -> void:
 	if tear.progress > 0.4 and randf() < 0.1:
 		FX.blood(get_parent(), cut.to_global(cut.anchor), 6)
 	if torn:
+		last_pull = grabbed[1].holder.global_position - grabbed[0].holder.global_position
 		cut.sever(Vector3.ZERO)
+		last_pull = Vector3.ZERO
 		tear.progress = 0.0
 
 func _blocked(dir: Vector3) -> bool:

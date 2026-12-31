@@ -1,5 +1,6 @@
 extends RigidBody3D
 const FX = preload("res://fx.gd")
+const TearCut = preload("res://tear_cut.gd")
 const Damage = preload("res://damage.gd")
 const Sfx = preload("res://sfx.gd")
 var npc
@@ -16,6 +17,7 @@ var skin: ShaderMaterial
 var channels: MeshInstance3D
 var wounds: Array = []
 var last_crater := -1000
+var cuts: Array = []
 
 func hurt(amount: float, point: Vector3, dir: Vector3, burst := false, can_sever := true) -> void:
 	npc.damage(amount, part_name)
@@ -62,16 +64,32 @@ func sever(impulse: Vector3) -> void:
 		flesh = FX.mat(Color(0.32, 0.008, 0.008), 0.12)
 		flesh.cull_mode = BaseMaterial3D.CULL_DISABLED
 		bone_material = FX.mat(Color(0.82, 0.76, 0.62), 0.4)
+	# заготовленные срезы прячем: линия разрыва каждый раз новая
 	for pair in [[self, parent_part], [parent_part, self]]:
-		var body = pair[0]
-		var cap: MeshInstance3D = body.caps.get(pair[1].part_name)
+		var cap: MeshInstance3D = pair[0].caps.get(pair[1].part_name)
 		if cap:
-			cap.material_override = flesh
-		var at: Vector3 = body.to_local(wound)
-		var bone := FX.mesh(body, bone_mesh(), bone_material, at)
-		bone.scale = Vector3.ONE * randf_range(0.8, 1.2)
-		var meat := FX.mesh(body, Damage.stump(), flesh, at)
-		meat.rotation = Vector3(randf(), randf(), randf()) * TAU
+			cap.visible = false
+	var other: Node3D = parent_part
+	var pull: Vector3 = npc.last_pull if npc.last_pull != Vector3.ZERO else impulse
+	var cut := TearCut.split(self, other, wound, pull)
+	var bits: Node3D = npc.get_parent().bits
+	bits.burst(wound, impulse * 0.4, randi_range(25, 55))
+	if not cut.is_empty():
+		var edge: Array = cut.edge
+		for i in mini(edge.size(), randi_range(10, 18)):
+			# клочья мяса по краю, свисают с обеих сторон
+			var holder: Node3D = cut.donor if i % 2 == 0 else cut.receiver
+			var inward: Vector3 = edge[i].lerp(wound, randf_range(0.1, 0.45))
+			var meat := FX.mesh(holder, Damage.stump(), flesh, holder.to_local(inward))
+			meat.rotation = Vector3(randf(), randf(), randf()) * TAU
+			meat.scale = Vector3(randf_range(0.3, 0.8), randf_range(0.5, 1.6), randf_range(0.3, 0.8))
+		for i in mini(edge.size(), randi_range(4, 9)):
+			bits.strand(cut.donor, edge[-1 - i], cut.receiver, edge[-1 - i].lerp(wound, 0.5))
+		var at: Vector3 = wound.lerp(cut.donor.global_position, 0.25)
+		var bone := FX.mesh(cut.receiver, bone_mesh(), bone_material, cut.receiver.to_local(at))
+		bone.scale = Vector3(randf_range(0.6, 1.0), randf_range(1.5, 3.5), randf_range(0.6, 1.0))
+		bone.look_at_from_position(bone.global_position, wound + Vector3(0.001, 0, 0))
+		bone.rotate_object_local(Vector3.RIGHT, PI / 2.0 + randf() * 0.4)
 	parent_part = null
 	Sfx.play(npc.get_parent(), "wet", wound)
 	apply_central_impulse(impulse)

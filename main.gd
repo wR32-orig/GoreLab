@@ -10,6 +10,8 @@ const Menu = preload("res://menu.gd")
 const Mag = preload("res://mag.gd")
 const Part = preload("res://part.gd")
 const Damage = preload("res://damage.gd")
+const Bits = preload("res://bits.gd")
+const Body = preload("res://body.gd")
 const Gun = preload("res://gun.gd")
 var origin := XROrigin3D.new()
 var camera := XRCamera3D.new()
@@ -23,6 +25,7 @@ var level: Node3D
 var bound := 4.5
 var weapons: Array = []
 var show_hitboxes := false
+var bits = Bits.new()
 
 func _ready() -> void:
 	var xr := XRServer.find_interface("OpenXR")
@@ -63,6 +66,7 @@ func _ready() -> void:
 		h.toggle_menu.connect(func(): menu.toggle(camera))
 		h.menu = menu
 	red.color = Color(0.6, 0, 0, 0.0)
+	add_child(bits)
 	Damage.prepare(self)
 	load_map("bunker")
 	if "--shots" in OS.get_cmdline_user_args():
@@ -76,6 +80,7 @@ func load_map(name: String) -> void:
 	if level:
 		level.queue_free()
 	level = Node3D.new()
+	bits.clear()
 	add_child(level)
 	var info := Maps.build(level, name)
 	bound = info.bound
@@ -124,6 +129,7 @@ func add_npc(at: Vector3, kind := "") -> void:
 	npcs.append(n)
 
 func clear_npcs() -> void:
+	bits.clear()
 	for h in hands:
 		if is_instance_valid(h.held) and h.held is Part:
 			h.release()
@@ -349,6 +355,30 @@ func selftest() -> void:
 	for i in 12:
 		chest.shot("pistol", aim, Vector3.FORWARD, 2.0)
 	check("wound count is limited", chest.wounds.size() == 8)
+	load_map("bunker")
+	await wait(0.3)
+	for n in npcs:
+		n.ai = false
+	var seen: Array = []
+	var pieces := 0
+	for k in 3:
+		var c = npcs[k].parts.chest
+		var p = npcs[k].parts.pelvis
+		npcs[k].last_pull = Vector3.UP
+		c.sever(Vector3.ZERO)
+		var donor = c if c.cuts.size() > 0 else p
+		var other = p if donor == c else c
+		seen.append([donor.cuts[0].offset, donor.cuts[0].n, donor.cuts[0].seed])
+		pieces += other.get_children().filter(func(x): return x is MeshInstance3D and x.mesh == Body.skin_mesh(donor.part_name)).size()
+	check("every tear is different", seen[0] != seen[1] and seen[1] != seen[2] and seen[0] != seen[2])
+	check("torn piece moves to the other side", pieces == 3)
+	check("tear throws bits and sinews", bits.items.size() >= 75 and bits.strands.size() >= 8)
+	for i in 30:
+		bits.burst(Vector3(0, 1, 0), Vector3.ZERO, 40)
+	await wait(1.5)
+	check("bits are limited and fall", bits.items.size() == 320 and bits.items.all(func(x): return x.pos.y < 0.05))
+	if "--keep" not in OS.get_cmdline_user_args():
+		clear_npcs()
 	get_tree().quit(1 if has_meta("failed") else 0)
 
 func snap(name: String, pos: Vector3, at: Vector3) -> void:
