@@ -1,6 +1,7 @@
 extends Node3D
 # персонаж игрока: тело, шлем и бронежилет с камерами, режимы HEADCAM и BODYCAM
 const FX = preload("res://fx.gd")
+const Fingers = preload("res://fingers.gd")
 const Body = preload("res://body.gd")
 const Models = preload("res://models.gd")
 var xr_camera: Camera3D
@@ -13,6 +14,7 @@ var lens_camera := Camera3D.new()
 var screen: MeshInstance3D
 var label := Label.new()
 var mode := 0
+var fingers: Array = []
 
 func setup(camera: Camera3D, hands: Array) -> void:
 	xr_camera = camera
@@ -28,15 +30,9 @@ func setup(camera: Camera3D, hands: Array) -> void:
 	add_child(head)
 	_helmet()
 	for i in 2:
-		var n: String = ["handl", "handr"][i]
-		var d: Dictionary = Body.get_data()[n]
-		var glove := FX.mat(Color(0.06, 0.065, 0.06), 0.75)
-		var mount := Node3D.new()
-		hands[i].add_child(mount)
-		var dir := (Body.vec(d.b) - Body.vec(d.a)).normalized()
-		mount.basis = Basis(Vector3.BACK, (1.0 if i == 0 else -1.0) * PI / 2.0) * Basis(Quaternion(dir, Vector3.FORWARD))
-		mount.position = Vector3(0, 0, 0.08) - mount.basis * (Body.vec(d.b) - Body.vec(d.c))
-		FX.mesh(mount, Body.skin_mesh(n), glove)
+		var f = Fingers.new()
+		f.setup(["handl", "handr"][i], hands[i])
+		fingers.append(f)
 	camera.cull_mask &= ~2
 	_screen()
 

@@ -13,7 +13,7 @@ var caps := {}
 var anchor := Vector3.ZERO
 
 func hurt(amount: float, point: Vector3, dir: Vector3, burst := false, can_sever := true) -> void:
-	npc.die()
+	npc.damage(amount, part_name)
 	npc.get_parent().alarm(point)
 	health -= amount
 	FX.blood(npc.get_parent(), point, int(amount / 2.0))
@@ -49,6 +49,7 @@ func sever(impulse: Vector3) -> void:
 	FX.blood(npc.get_parent(), wound, 120)
 
 func burst_head(dir: Vector3) -> void:
+	npc.die()
 	var world: Node = npc.get_parent()
 	FX.blood(world, global_position, 120)
 	Sfx.play(world, "wet", global_position)

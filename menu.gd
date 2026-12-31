@@ -8,12 +8,13 @@ const ITEMS = [
 	["Убрать всех NPC", "clear", ""], ["Вернуть оружие", "weapons", ""],
 	["Карта: Бункер", "map", "bunker"], ["Карта: Город", "map", "city"],
 	["Карта: Песочница", "map", "sandbox"], ["Камера: обычная", "camera", "0"],
-	["Камера: headcam", "camera", "1"], ["Камера: bodycam", "camera", "2"]]
+	["Камера: headcam", "camera", "1"], ["Камера: bodycam", "camera", "2"],
+	["Хитбоксы: вкл/выкл", "hitbox", ""]]
 var rows: Array = []
 
 func _ready() -> void:
 	for i in ITEMS.size():
-		var at := Vector3(-0.23 if i < 6 else 0.23, 0.2 - (i % 6) * 0.08, 0)
+		var at := Vector3(-0.23 if i < 7 else 0.23, 0.24 - (i % 7) * 0.08, 0)
 		var quad := QuadMesh.new()
 		quad.size = Vector2(0.44, 0.07)
 		var m := FX.mat(Color(0.08, 0.08, 0.1))

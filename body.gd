@@ -43,6 +43,12 @@ static func skin_mesh(n: String, tint := Color.WHITE) -> ArrayMesh:
 	meshes[key] = m
 	return m
 
+static var hulls := {}
+static func hull(n: String) -> ConvexPolygonShape3D:
+	if n not in hulls:
+		hulls[n] = skin_mesh(n).create_convex_shape(true, true)
+	return hulls[n]
+
 static func skin_material() -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.vertex_color_use_as_albedo = true
@@ -73,3 +79,39 @@ static func cap_mesh(n: String, other: String) -> ArrayMesh:
 		st.add_vertex(p)
 	st.generate_normals()
 	return st.commit()
+
+static func _arrays(d: Dictionary, v_src: Array, n_src: Array) -> Array:
+	var centre := vec(d.c)
+	var v := PackedVector3Array()
+	var nr := PackedVector3Array()
+	for i in v_src.size():
+		v.append(vec(v_src[i]) - centre)
+		nr.append(vec(n_src[i]))
+	return [v, nr]
+
+# кисть с пятью формами сгибания (по одной на палец)
+static func hand_mesh(n: String) -> ArrayMesh:
+	var d: Dictionary = get_data()[n]
+	var m := ArrayMesh.new()
+	m.blend_shape_mode = Mesh.BLEND_SHAPE_MODE_NORMALIZED
+	var shapes := []
+	for f in 5:
+		m.add_blend_shape("finger%d" % f)
+		var vn := _arrays(d, d.shapes[f].v, d.shapes[f].n)
+		var s := []
+		s.resize(Mesh.ARRAY_MAX)
+		s[Mesh.ARRAY_VERTEX] = vn[0]
+		s[Mesh.ARRAY_NORMAL] = vn[1]
+		s = s.slice(0, 3)
+		shapes.append(s)
+	var base := _arrays(d, d.v, d.n)
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = base[0]
+	arr[Mesh.ARRAY_NORMAL] = base[1]
+	var idx := PackedInt32Array()
+	for i in d.i:
+		idx.append(int(i))
+	arr[Mesh.ARRAY_INDEX] = idx
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, shapes)
+	return m

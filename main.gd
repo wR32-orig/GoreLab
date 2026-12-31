@@ -21,6 +21,7 @@ var red := ColorRect.new()
 var level: Node3D
 var bound := 4.5
 var weapons: Array = []
+var show_hitboxes := false
 
 func _ready() -> void:
 	var xr := XRServer.find_interface("OpenXR")
@@ -141,6 +142,10 @@ func on_menu(action: String, value: String) -> void:
 			var f := -camera.global_basis.z
 			var at := camera.global_position + Vector3(f.x, 0, f.z).normalized() * 2.5
 			add_npc(Vector3(clampf(at.x, -bound, bound), 0, clampf(at.z, -bound, bound)), value)
+		"hitbox":
+			show_hitboxes = not show_hitboxes
+			for m in get_tree().get_nodes_in_group("hitbox"):
+				m.visible = show_hitboxes
 		"clear":
 			clear_npcs()
 		"weapons":
@@ -273,6 +278,33 @@ func selftest() -> void:
 		check("map " + m, npcs.size() == 3 and npcs.all(func(n): return not n.dead))
 	await pull(npcs[0], 0.5, 2.5)
 	check("walking npc can still be torn", npcs[0].parts.chest.joint == null)
+	var f = player.fingers[1]
+	hands[1].release()
+	await wait(0.6)
+	var open_curl: float = f.curl[1]
+	var gun2 = weapons.filter(func(w): return w.kind == "pistol")[0]
+	hands[1].global_position = gun2.global_position
+	hands[1].grab(gun2)
+	await wait(0.6)
+	check("fingers wrap the pistol", f.get_blend_shape_count() == 5 and f.curl[3] > 0.8 and f.curl[1] < 0.4 and open_curl < 0.2)
+	spawn()
+	for n in npcs:
+		n.ai = false
+	await wait(0.3)
+	var victim = npcs[0]
+	victim.parts.handr.hurt(40.0, victim.parts.handr.global_position, Vector3.FORWARD)
+	check("arm hit wounds, does not kill", not victim.dead and victim.hp < 100.0)
+	victim.parts.shinl.hurt(20.0, victim.parts.shinl.global_position, Vector3.FORWARD)
+	check("leg hit slows", victim.limp < 1.0 and not victim.dead)
+	victim.parts.head.hurt(40.0, victim.parts.head.global_position, Vector3.FORWARD)
+	check("head hit kills", victim.dead)
+	var target3 = npcs[1].parts.chest
+	var from: Vector3 = target3.global_position + Vector3(0, 0, 2)
+	var space := get_world_3d().direct_space_state
+	var on: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(from, target3.global_position))
+	var off := Vector3(0.45, 0, 0)
+	var miss: Dictionary = space.intersect_ray(PhysicsRayQueryParameters3D.create(from + off, target3.global_position + off))
+	check("hitbox follows body shape", on.get("collider") == target3 and miss.get("collider") != target3)
 	get_tree().quit(1 if has_meta("failed") else 0)
 
 func snap(name: String, pos: Vector3, at: Vector3) -> void:
@@ -287,6 +319,24 @@ func shots() -> void:
 		load_map(m)
 		await get_tree().create_timer(2.0).timeout
 		await snap("s_" + m, Vector3(0.3, 1.9, 1.2), Vector3(0, 1.0, -3.0))
+	load_map("bunker")
+	clear_npcs()
+	var pistol = weapons.filter(func(w): return w.kind == "pistol")[0]
+	var knife = weapons.filter(func(w): return w.kind == "knife")[0]
+	hands[0].global_position = Vector3(-0.12, 1.45, -0.25)
+	hands[1].global_position = Vector3(0.12, 1.45, -0.25)
+	await snap("s_open", Vector3(0, 1.62, 0.12), Vector3(0, 1.42, -0.3))
+	hands[1].grab(pistol)
+	hands[0].grab(knife)
+	await get_tree().create_timer(1.0).timeout
+	await snap("s_front", Vector3(0, 1.62, 0.12), Vector3(0, 1.42, -0.3))
+	await snap("s_side", Vector3(0.5, 1.5, -0.25), Vector3(0.12, 1.42, -0.28))
+	await snap("s_left", Vector3(-0.5, 1.5, -0.25), Vector3(-0.12, 1.42, -0.28))
+	spawn()
+	for n in npcs:
+		n.ai = false
+	on_menu("hitbox", "")
+	await snap("s_hit", Vector3(0, 1.4, -0.6), Vector3(0, 1.1, -2.6))
 	menu.toggle(camera)
 	await snap("s_menu", menu.global_position + menu.global_basis.z * 0.75, menu.global_position)
 	get_tree().quit()

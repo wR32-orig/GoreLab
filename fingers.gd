@@ -1,0 +1,62 @@
+extends MeshInstance3D
+# рука с пальцами: позы через blend shapes, плавные переходы
+const FX = preload("res://fx.gd")
+const Body = preload("res://body.gd")
+var hand: XRController3D
+var mount: Node3D
+var curl := [0.1, 0.15, 0.15, 0.15, 0.15]
+var rest_offset := Vector3.ZERO
+var palm_local := Vector3.ZERO
+var side := -1.0
+
+func setup(n: String, controller: XRController3D) -> void:
+	hand = controller
+	side = -1.0 if n == "handl" else 1.0
+	var d: Dictionary = Body.get_data()[n]
+	mesh = Body.hand_mesh(n)
+	var glove := FX.mat(Color(0.055, 0.06, 0.055), 0.7)
+	material_override = glove
+	mount = Node3D.new()
+	hand.add_child(mount)
+	mount.add_child(self)
+	# пальцы смотрят вперёд, ладонь внутрь
+	var dir := (Body.vec(d.b) - Body.vec(d.a)).normalized()
+	var q := Basis(Quaternion(dir, Vector3.FORWARD))
+	var normal: Vector3 = q * Body.vec(d.palm_n)
+	var roll := atan2(0.0, -side) - atan2(normal.y, normal.x)
+	mount.basis = Basis(Vector3.BACK, roll) * q
+	palm_local = Body.vec(d.palm) - Body.vec(d.c)
+
+# куда поставить ладонь: сбоку от рукояти того, что держим
+func _palm_target() -> Vector3:
+	var held = hand.held
+	var grip_y := -0.04 if held != null and "chambered" in held else 0.0
+	return Vector3(side * 0.028, grip_y, 0.015)
+
+func targets() -> Array:
+	var held = hand.held if is_instance_valid(hand.held) else null
+	var grip := clampf(hand.get_float("grip"), 0.0, 1.0)
+	var trigger := clampf(hand.get_float("trigger"), 0.0, 1.0)
+	if is_instance_valid(hand.racking):
+		return [0.55, 0.7, 0.8, 0.9, 0.9]
+	if held == null:
+		var thumb := 0.55 if hand.is_button_pressed("ax_button") or hand.is_button_pressed("primary_click") else 0.1
+		return [thumb, maxf(0.08, trigger), maxf(0.12, grip), maxf(0.16, grip), maxf(0.2, grip)]
+	if "chambered" in held:  # огнестрел: палец на спуске
+		return [0.5, lerpf(0.18, 0.62, trigger), 0.85, 0.9, 0.95]
+	if "ammo" in held:       # магазин: щепотью
+		return [0.6, 0.45, 0.55, 0.7, 0.75]
+	if "part_name" in held:  # схватил человека
+		return [0.45, 0.6, 0.65, 0.65, 0.6]
+	if held.kind == "pencil":
+		return [0.75, 0.65, 0.8, 0.95, 1.0]
+	return [0.7, 0.9, 0.95, 0.95, 0.95]
+
+func _process(dt: float) -> void:
+	var want := targets()
+	var k := 1.0 - exp(-dt * 18.0)
+	for i in 5:
+		curl[i] = lerpf(curl[i], want[i], k)
+		set_blend_shape_value(i, curl[i])
+	var offset := _palm_target() - mount.basis * palm_local
+	mount.position = mount.position.lerp(offset, k)

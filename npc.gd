@@ -11,6 +11,8 @@ var tear := Tear.new()
 var start := 0.0
 var brain := Brain.new()
 var ai := true
+var hp := 100.0
+var limp := 1.0
 var rest := {}
 var pivot := {}
 signal punched
@@ -42,21 +44,17 @@ func _part(n: String, at: Vector3, skin: Material, tint: Color) -> void:
 	p.position = at + centre
 	rest[n] = Transform3D(Basis(), centre)
 	var shape := CollisionShape3D.new()
-	var c := CapsuleShape3D.new()
-	c.radius = Body.radius(n)
-	var a := Body.vec(d.a)
-	var b := Body.vec(d.b)
-	var length := a.distance_to(b)
-	if n == "head":
-		length = 0.24
-	elif n.begins_with("hand"):
-		length *= 1.5
-	c.height = maxf(length, c.radius * 2.0)
-	shape.shape = c
-	if n != "head" and n != "pelvis" and n != "chest":
-		shape.basis = Basis(Quaternion(Vector3.UP, (a - b).normalized()))
-	p.mass = c.radius * 50.0
+	shape.shape = Body.hull(n)
+	p.mass = Body.radius(n) * 50.0
 	p.add_child(shape)
+	var lines := FX.mat(Color(0.1, 1.0, 0.2, 0.12))
+	lines.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	lines.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	var view := FX.mesh(p, shape.shape.get_debug_mesh(), lines)
+	view.add_to_group("hitbox")
+	view.visible = get_parent().show_hitboxes
+	for other in parts.values():
+		p.add_collision_exception_with(other)
 	FX.mesh(p, Body.skin_mesh(n, tint), skin)
 	var cloth := Color(d.col[0][0], d.col[0][1], d.col[0][2]) * 0.8
 	for other in d.caps:
@@ -89,6 +87,17 @@ func _part(n: String, at: Vector3, skin: Material, tint: Color) -> void:
 		p.joint = j
 		p.anchor = Body.vec(d.caps[to].c) - centre
 		pivot[n] = Body.vec(d.caps[to].c)
+
+# зоны урона: голова смертельна, конечности ранят, ноги замедляют
+func damage(amount: float, part: String) -> void:
+	if dead:
+		return
+	var zone := 3.0 if part == "head" else (1.2 if part in ["chest", "pelvis"] else 0.45)
+	hp -= amount * zone
+	if part.begins_with("thigh") or part.begins_with("shin"):
+		limp = 0.4
+	if hp <= 0.0:
+		die()
 
 func die() -> void:
 	if dead:
@@ -154,7 +163,7 @@ func _live(dt: float) -> void:
 	if not cam:
 		return
 	var main := get_parent()
-	var speed := brain.think(dt, cam.global_position, main.player_armed())
+	var speed := brain.think(dt, cam.global_position, main.player_armed()) * limp
 	var forward := Vector3(sin(brain.yaw), 0, cos(brain.yaw))
 	if speed > 0.0:
 		if _blocked(forward):
