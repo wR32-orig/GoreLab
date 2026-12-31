@@ -5,12 +5,22 @@ const Weapon = preload("res://weapon.gd")
 const Hand = preload("res://hand.gd")
 const Player = preload("res://player.gd")
 var player
+const Maps = preload("res://maps.gd")
+const Menu = preload("res://menu.gd")
+const Mag = preload("res://mag.gd")
+const Part = preload("res://part.gd")
 const Gun = preload("res://gun.gd")
 var origin := XROrigin3D.new()
 var camera := XRCamera3D.new()
 var hands: Array = []
 var npcs: Array = []
-var respawn := 0.0
+var environment := Environment.new()
+var sun := DirectionalLight3D.new()
+var menu = Menu.new()
+var red := ColorRect.new()
+var level: Node3D
+var bound := 4.5
+var weapons: Array = []
 
 func _ready() -> void:
 	var xr := XRServer.find_interface("OpenXR")
@@ -37,29 +47,54 @@ func _ready() -> void:
 	for h in hands:
 		h.switch_camera.connect(player.next_mode)
 	var env := WorldEnvironment.new()
-	env.environment = Environment.new()
-	env.environment.background_mode = Environment.BG_COLOR
-	env.environment.background_color = Color(0.02, 0.02, 0.025)
-	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.environment.ambient_light_color = Color(0.42, 0.42, 0.46)
-	env.environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	var fill := DirectionalLight3D.new()
-	fill.rotation = Vector3(-0.7, 0.5, 0)
-	fill.light_energy = 0.45
-	add_child(fill)
+	environment.background_mode = Environment.BG_COLOR
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color = Color(0.45, 0.45, 0.5)
+	environment.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.environment = environment
 	add_child(env)
-	var lamp := OmniLight3D.new()
-	lamp.position = Vector3(0, 3, -1)
-	lamp.omni_range = 9.0
-	lamp.light_energy = 1.8
-	lamp.shadow_enabled = true
-	add_child(lamp)
-	var concrete := FX.mat(Color(0.25, 0.24, 0.23), 0.95)
-	_static(Vector3(10, 0.2, 10), Vector3(0, -0.1, 0), concrete)
-	for s in [-5.0, 5.0]:
-		_static(Vector3(10, 3.5, 0.2), Vector3(0, 1.75, s), concrete)
-		_static(Vector3(0.2, 3.5, 10), Vector3(s, 1.75, 0), concrete)
-	_static(Vector3(2.4, 0.9, 0.5), Vector3(0, 0.45, -0.8), FX.mat(Color(0.2, 0.12, 0.06)))
+	add_child(sun)
+	sun.rotation = Vector3(-0.9, 0.6, 0)
+	add_child(menu)
+	menu.chosen.connect(on_menu)
+	for h in hands:
+		h.toggle_menu.connect(func(): menu.toggle(camera))
+		h.menu = menu
+	red.color = Color(0.6, 0, 0, 0.0)
+	load_map("bunker")
+	if "--shots" in OS.get_cmdline_user_args():
+		shots()
+	if "--selftest" in OS.get_cmdline_user_args():
+		selftest()
+
+func load_map(name: String) -> void:
+	for h in hands:
+		h.release()
+	if level:
+		level.queue_free()
+	level = Node3D.new()
+	add_child(level)
+	var info := Maps.build(level, name)
+	bound = info.bound
+	environment.background_color = info.sky
+	sun.light_energy = info.sun
+	Maps.box(level, Vector3(2.6, 0.9, 0.5), Vector3(0, 0.45, -0.8), Maps.surface(Color(0.25, 0.15, 0.07), 2.0))
+	origin.position = Vector3.ZERO
+	spawn_weapons()
+	spawn()
+
+func spawn_weapons() -> void:
+	for w in weapons:
+		if is_instance_valid(w):
+			if w.holder:
+				w.holder.release()
+			if w is Gun and w.mag:
+				w.mag = null
+			w.queue_free()
+	weapons.clear()
+	for m in get_children():
+		if m is Mag:
+			m.queue_free()
 	var names := ["shotgun", "pistol", "rifle", "chainsaw", "knife", "pan", "pencil"]
 	for i in names.size():
 		var is_gun: bool = names[i] in ["shotgun", "pistol", "rifle"]
@@ -71,49 +106,78 @@ func _ready() -> void:
 			w.setup(names[i])
 		else:
 			w.build(names[i])
-	spawn()
-	if "--shots" in OS.get_cmdline_user_args():
-		shots()
-	if "--selftest" in OS.get_cmdline_user_args():
-		selftest()
+		weapons.append(w)
 
-func _static(size: Vector3, pos: Vector3, m: Material) -> void:
-	var body := StaticBody3D.new()
-	var shape := CollisionShape3D.new()
-	var b := BoxShape3D.new()
-	b.size = size
-	shape.shape = b
-	body.add_child(shape)
-	FX.mesh(body, FX.box(size), m)
-	body.position = pos
-	add_child(body)
+func add_npc(at: Vector3, kind := "") -> void:
+	var n = Npc.new()
+	add_child(n)
+	if kind != "":
+		n.brain.kind = kind
+	n.brain.bound = bound
+	n.build(at)
+	n.punched.connect(on_punched)
+	for p in n.parts.values():
+		p.add_to_group("grab")
+	npcs.append(n)
 
-func spawn() -> void:
+func clear_npcs() -> void:
+	for h in hands:
+		if is_instance_valid(h.held) and h.held is Part:
+			h.release()
 	for n in npcs:
 		n.queue_free()
 	npcs.clear()
-	for h in hands:
-		h.release()
+
+func spawn() -> void:
+	clear_npcs()
 	for i in 3:
-		var n = Npc.new()
-		add_child(n)
-		n.build(Vector3((i - 1) * 1.4, 0, -2.3))
-		for p in n.parts.values():
-			p.add_to_group("grab")
-		npcs.append(n)
+		add_npc(Vector3((i - 1) * 1.4, 0, -2.6))
+
+func on_menu(action: String, value: String) -> void:
+	match action:
+		"spawn":
+			if npcs.size() >= 8:
+				npcs.pop_front().queue_free()
+			var f := -camera.global_basis.z
+			var at := camera.global_position + Vector3(f.x, 0, f.z).normalized() * 2.5
+			add_npc(Vector3(clampf(at.x, -bound, bound), 0, clampf(at.z, -bound, bound)), value)
+		"clear":
+			clear_npcs()
+		"weapons":
+			spawn_weapons()
+		"map":
+			load_map.call_deferred(value)
+		"camera":
+			while player.mode != int(value):
+				player.next_mode()
+
+func alarm(at: Vector3) -> void:
+	for n in npcs:
+		n.brain.alarm(at)
+
+func player_armed() -> bool:
+	return hands.any(func(h): return is_instance_valid(h.held) and h.held is Weapon)
+
+func on_punched() -> void:
+	for h in hands:
+		h.buzz(1.0)
+	var quad := QuadMesh.new()
+	quad.size = Vector2(4, 4)
+	var m := FX.mat(Color(0.5, 0, 0, 0.35))
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.no_depth_test = true
+	var flash := FX.mesh(camera, quad, m, Vector3(0, 0, -0.5))
+	get_tree().create_timer(0.15).timeout.connect(flash.queue_free)
 
 func _physics_process(dt: float) -> void:
 	var stick: Vector2 = hands[0].get_vector2("primary")
 	if stick.length() > 0.2:
 		var move := camera.global_basis * Vector3(stick.x, 0, -stick.y)
 		move.y = 0.0
-		origin.position += move * dt * 1.5
-		origin.position.x = clampf(origin.position.x, -4.0, 4.0)
-		origin.position.z = clampf(origin.position.z, -4.0, 4.0)
-	# все мертвы - новая волна через 15 секунд
-	respawn = respawn + dt if npcs.all(func(n): return n.dead) else 0.0
-	if respawn > 15.0:
-		spawn()
+		origin.position += move * dt * 2.0
+		origin.position.x = clampf(origin.position.x, -bound, bound)
+		origin.position.z = clampf(origin.position.z, -bound, bound)
 
 func check(name: String, ok: bool) -> void:
 	print(("PASS " if ok else "FAIL ") + name)
@@ -137,6 +201,8 @@ func pull(n, gap: float, seconds: float) -> void:
 
 func selftest() -> void:
 	await wait(0.5)
+	for n in npcs:
+		n.ai = false
 	check("npc alive and intact", not npcs[0].dead and npcs[0].parts.chest.joint != null)
 	await pull(npcs[0], 0.15, 3.0)
 	check("weak pull does not tear", npcs[0].parts.chest.joint != null)
@@ -153,6 +219,8 @@ func selftest() -> void:
 		head.hurt(28.0, head.global_position, Vector3.FORWARD, true)
 	check("shotgun pellets burst head", not head.visible)
 	spawn()
+	for n in npcs:
+		n.ai = false
 	await wait(0.5)
 	var gun = get_children().filter(func(c): return c is Weapon and c.kind == "shotgun")[0]
 	var target = npcs[1].parts.head
@@ -183,22 +251,42 @@ func selftest() -> void:
 	gun.pull(0.07)
 	gun.let_go()
 	check("shotgun pump chambers", gun.chambered and gun.rounds == 5)
+	spawn()
+	camera.position = Vector3(0, 1.6, 0.5)
+	var who = npcs[0]
+	who.brain.kind = "coward"
+	var before: Vector3 = who.brain.pos
+	who.brain.alarm(Vector3(0, 0, 0))
+	await wait(1.0)
+	check("scared npc runs away", who.brain.pos.distance_to(Vector3.ZERO) > before.distance_to(Vector3.ZERO) + 0.5)
+	var mad = npcs[1]
+	mad.brain.kind = "angry"
+	before = mad.brain.pos
+	mad.brain.alarm(Vector3.ZERO)
+	await wait(1.0)
+	check("angry npc approaches", mad.brain.pos.z > before.z + 0.5)
+	on_menu("spawn", "curious")
+	check("menu spawns npc", npcs.size() == 4 and npcs[3].brain.kind == "curious")
+	for m in ["city", "sandbox", "bunker"]:
+		load_map(m)
+		await wait(1.0)
+		check("map " + m, npcs.size() == 3 and npcs.all(func(n): return not n.dead))
+	await pull(npcs[0], 0.5, 2.5)
+	check("walking npc can still be torn", npcs[0].parts.chest.joint == null)
 	get_tree().quit(1 if has_meta("failed") else 0)
 
 func snap(name: String, pos: Vector3, at: Vector3) -> void:
 	camera.look_at_from_position(pos, at)
-	await get_tree().create_timer(0.4).timeout
+	await get_tree().create_timer(0.5).timeout
 	get_viewport().get_texture().get_image().save_png("/home/claude/%s.png" % name)
 
 func shots() -> void:
-	hands[0].position = Vector3(-0.25, 1.2, -0.4)
-	hands[1].position = Vector3(0.25, 1.2, -0.4)
-	await snap("s_npc", Vector3(0.3, 1.55, -0.5), Vector3(0, 1.25, -2.3))
-	await snap("s_weapons", Vector3(0, 1.75, -0.25), Vector3(0, 0.95, -0.85))
-	camera.look_at_from_position(Vector3(0, 1.65, 0.1), Vector3(0, 1.2, -2.0))
-	player.next_mode()
-	player.next_mode()
-	await get_tree().create_timer(1.0).timeout
-	player.view.get_texture().get_image().save_png("/home/claude/s_feed.png")
-	await snap("s_bodycam", Vector3(0, 1.65, 0.1), Vector3(0, 1.2, -2.0))
+	hands[0].position = Vector3(-0.3, 1.1, -0.2)
+	hands[1].position = Vector3(0.3, 1.1, -0.2)
+	for m in ["bunker", "city", "sandbox"]:
+		load_map(m)
+		await get_tree().create_timer(2.0).timeout
+		await snap("s_" + m, Vector3(0.3, 1.9, 1.2), Vector3(0, 1.0, -3.0))
+	menu.toggle(camera)
+	await snap("s_menu", menu.global_position + menu.global_basis.z * 0.75, menu.global_position)
 	get_tree().quit()

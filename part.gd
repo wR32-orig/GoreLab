@@ -10,9 +10,11 @@ var health := 100.0
 var holder: Node3D
 var part_name := ""
 var caps := {}
+var anchor := Vector3.ZERO
 
 func hurt(amount: float, point: Vector3, dir: Vector3, burst := false, can_sever := true) -> void:
 	npc.die()
+	npc.get_parent().alarm(point)
 	health -= amount
 	FX.blood(npc.get_parent(), point, int(amount / 2.0))
 	apply_impulse(dir * minf(amount * 0.05, 4.0), point - global_position)
@@ -27,7 +29,7 @@ func sever(impulse: Vector3) -> void:
 	if joint == null:
 		return
 	npc.die()
-	var wound: Vector3 = joint.global_position
+	var wound: Vector3 = to_global(anchor)
 	joint.queue_free()
 	joint = null
 	var flesh := FX.mat(Color(0.32, 0.008, 0.008), 0.12)

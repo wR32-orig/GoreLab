@@ -10,6 +10,9 @@ var rack_start := 0.0
 var button := false
 var mode_button := false
 signal switch_camera
+signal toggle_menu
+var menu_button := false
+var menu: Node3D
 var held: RigidBody3D
 var gripping := false
 var triggering := false
@@ -90,6 +93,13 @@ func _physics_process(dt: float) -> void:
 		else:
 			release()
 	var trigger := get_float("trigger") > 0.6
+	var menu_press := is_button_pressed("menu_button") or (tracker == &"left_hand" and held == null and is_button_pressed("ax_button"))
+	if menu_press and not menu_button:
+		toggle_menu.emit()
+	menu_button = menu_press
+	if menu and menu.visible and tracker == &"right_hand" and menu.point(self, trigger and not triggering):
+		triggering = trigger
+		trigger = false
 	if held is Weapon and trigger != triggering:
 		held.use(trigger)
 	triggering = trigger

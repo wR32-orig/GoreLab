@@ -80,6 +80,7 @@ func hit(body: Node) -> void:
 
 func shoot() -> void:
 	wait = gun.delay
+	get_parent().alarm(global_position)
 	var from := global_position - global_basis.z * 0.1 + global_basis.y * 0.03
 	for i in gun.n:
 		var dir: Vector3 = (-global_basis.z + Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1)) * gun.spread * 0.6).normalized()
@@ -89,6 +90,8 @@ func shoot() -> void:
 		if r and r.collider is Part:
 			var d: float = from.distance_to(r.position)
 			r.collider.hurt(gun.dmg if d < 6.0 else gun.dmg * 0.4, r.position, dir, kind == "shotgun" and d < 4.0)
+		elif r and r.collider.has_method("shot"):
+			r.collider.shot()
 	var flash := OmniLight3D.new()
 	flash.light_color = Color(1, 0.7, 0.3)
 	flash.light_energy = 3.0
