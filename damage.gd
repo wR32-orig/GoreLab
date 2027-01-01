@@ -23,6 +23,7 @@ uniform vec4 cut_a[3];
 uniform vec4 cut_b[3];
 uniform vec3 cut_seed;
 uniform bool is_piece = false;
+uniform float bleed = 0.0;
 varying vec3 lp;
 varying vec3 ln;
 void vertex() { lp = VERTEX; ln = NORMAL; }
@@ -50,10 +51,18 @@ void fragment() {
 		float d = length(lp - a - ab * t) / (r * rough);
 		if (d < 1.0) discard;
 		wet = max(wet, 1.0 - smoothstep(1.05, r > 0.05 ? 1.35 : 2.4, d));
+		// потёк вниз от раны и расползающееся пятно
+		vec3 hole = r > 0.05 ? a : a + normalize(ab + vec3(1e-5)) * 0.03;
+		vec3 rel = lp - hole;
+		float down = -rel.y;
+		float run = (r * 1.1 + 0.006) * (0.4 + noise(lp * 55.0 + to[i].w));
+		if (down > 0.0 && down < bleed * (0.14 + r) && length(rel.xz) < run) wet = max(wet, 0.85);
+		wet = max(wet, (1.0 - smoothstep(0.0, r + bleed * 0.045, length(rel) - r)) * noise(lp * 70.0 + to[i].w) * 1.4 * bleed);
 	}
 	vec3 c = OUTPUT_IS_SRGB ? COLOR.rgb : pow(COLOR.rgb, vec3(2.2));
 	if (COLOR.r < 0.4) c *= tint;
 	vec3 meat = vec3(0.10, 0.002, 0.002) * (0.5 + noise(lp * 90.0));
+	wet = clamp(wet, 0.0, 1.0);
 	ALBEDO = mix(c, meat, wet);
 	ROUGHNESS = mix(0.65, 0.5, wet);
 	SPECULAR = mix(0.5, 0.08, wet);
@@ -130,6 +139,7 @@ static func _add(part: Node3D, a: Vector3, b: Vector3, r: float, bullet: bool) -
 	part.skin.set_shader_parameter("from", from)
 	part.skin.set_shader_parameter("to", to)
 	_channels(part)
+	part.npc.get_parent().gore.soak(part)
 
 # стенки всех узких каналов части тела - один меш
 static func _channels(part: Node3D) -> void:

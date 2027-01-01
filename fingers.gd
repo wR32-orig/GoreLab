@@ -12,13 +12,15 @@ var palm_local := Vector3.ZERO
 var side := -1.0
 var tip := Vector3.ZERO
 var inside: Node3D
+var dirt := 0.0
+var glove: StandardMaterial3D
 
 func setup(n: String, controller: XRController3D) -> void:
 	hand = controller
 	side = -1.0 if n == "handl" else 1.0
 	var d: Dictionary = Body.get_data()[n]
 	mesh = Body.hand_mesh(n)
-	var glove := FX.mat(Color(0.055, 0.06, 0.055), 0.7)
+	glove = FX.mat(Color(0.055, 0.06, 0.055), 0.7)
 	material_override = glove
 	mount = Node3D.new()
 	hand.add_child(mount)
@@ -68,6 +70,11 @@ func _process(dt: float) -> void:
 	var offset := _palm_target() - mount.basis * palm_local
 	mount.position = mount.position.lerp(offset, k)
 	_probe()
+	var held = hand.held if is_instance_valid(hand.held) else null
+	if inside or (held and "wounds" in held and not held.wounds.is_empty()) or (held and "cuts" in held and not held.cuts.is_empty()):
+		dirt = minf(1.0, dirt + dt * 0.6)
+		glove.albedo_color = Color(0.055, 0.06, 0.055).lerp(Color(0.2, 0.008, 0.008), dirt)
+		glove.roughness = lerpf(0.7, 0.2, dirt)
 
 # кончик указательного пальца в отверстии: идёт только по каналу и упирается в пулю
 func _probe() -> void:

@@ -27,27 +27,5 @@ static func box(size: Vector3) -> BoxMesh:
 	b.size = size
 	return b
 
-static func blood(world: Node, pos: Vector3, amount: int) -> void:
-	var p := CPUParticles3D.new()
-	var drop := ball(0.012)
-	drop.material = mat(Color(0.3, 0.0, 0.0), 0.15)
-	p.mesh = drop
-	p.amount = clampi(amount, 4, 120)
-	p.one_shot = true
-	p.explosiveness = 0.9
-	p.lifetime = 0.8
-	p.spread = 180.0
-	p.initial_velocity_min = 0.5
-	p.initial_velocity_max = 3.0
-	world.add_child(p)
-	p.global_position = pos
-	p.emitting = true
-	world.get_tree().create_timer(1.2).timeout.connect(p.queue_free)
-	if pos.y < 1.8:
-		var disc := CylinderMesh.new()
-		disc.top_radius = randf_range(0.03, 0.04) + amount * 0.0008
-		disc.bottom_radius = disc.top_radius
-		disc.height = 0.002
-		var stain := mesh(world, disc, drop.material)
-		stain.global_position = Vector3(pos.x + randf_range(-0.2, 0.2), randf_range(0.002, 0.006), pos.z + randf_range(-0.2, 0.2))
-		world.get_tree().create_timer(30.0).timeout.connect(stain.queue_free)
+static func blood(world: Node, pos: Vector3, amount: int, dir := Vector3.ZERO) -> void:
+	world.gore.spray(pos, dir, clampi(amount / 3, 3, 45), 2.4, 0.7 if dir != Vector3.ZERO else 1.0)

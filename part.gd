@@ -51,7 +51,19 @@ func shot(weapon: String, point: Vector3, dir: Vector3, distance: float) -> void
 		elif randf() < 0.5:
 			Damage.wound(self, "pellet", point, dir)
 	else:
-		Damage.wound(self, weapon, point, dir)
+		if Damage.wound(self, weapon, point, dir):
+			bleed_from(point, -dir, 0.5 if weapon == "pistol" else 0.8, 7.0)
+	var gore: Node3D = npc.get_parent().gore
+	var amount := 6 if weapon == "pistol" else 12
+	gore.spray(point, -dir, amount / 2, 1.5, 0.5)
+	if weapon == "rifle":  # сквозная: больше вылетает со спины
+		gore.spray(point + dir * 0.18, dir, amount * 2, 3.5, 0.5)
+
+func bleed_from(point: Vector3, out: Vector3, strength: float, seconds: float) -> void:
+	npc.get_parent().gore.stream(self, to_local(point), (global_basis.inverse() * out).normalized(), strength, seconds)
+
+func parts_neck() -> Node3D:
+	return npc.parts.get("chest")
 
 func sever(impulse: Vector3) -> void:
 	if joint == null:
@@ -70,6 +82,9 @@ func sever(impulse: Vector3) -> void:
 		if cap:
 			cap.visible = false
 	var other: Node3D = parent_part
+	for pair in [[self, other], [other, self]]:
+		var out: Vector3 = (pair[1].global_position - pair[0].global_position).normalized()
+		pair[0].bleed_from(wound, out, 1.6, randf_range(6.0, 11.0))
 	var pull: Vector3 = npc.last_pull if npc.last_pull != Vector3.ZERO else impulse
 	var cut := TearCut.split(self, other, wound, pull)
 	var bits: Node3D = npc.get_parent().bits
@@ -97,6 +112,8 @@ func sever(impulse: Vector3) -> void:
 
 func burst_head(dir: Vector3) -> void:
 	npc.die()
+	if parts_neck():
+		parts_neck().bleed_from(global_position + Vector3.DOWN * 0.1, Vector3.UP, 1.8, 9.0)
 	var world: Node = npc.get_parent()
 	FX.blood(world, global_position, 120)
 	Sfx.play(world, "wet", global_position)

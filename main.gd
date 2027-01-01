@@ -10,6 +10,7 @@ const Menu = preload("res://menu.gd")
 const Mag = preload("res://mag.gd")
 const Part = preload("res://part.gd")
 const Damage = preload("res://damage.gd")
+const Blood = preload("res://blood.gd")
 const Bits = preload("res://bits.gd")
 const Body = preload("res://body.gd")
 const Gun = preload("res://gun.gd")
@@ -26,6 +27,7 @@ var bound := 4.5
 var weapons: Array = []
 var show_hitboxes := false
 var bits = Bits.new()
+var gore = Blood.new()
 
 func _ready() -> void:
 	var xr := XRServer.find_interface("OpenXR")
@@ -67,6 +69,7 @@ func _ready() -> void:
 		h.menu = menu
 	red.color = Color(0.6, 0, 0, 0.0)
 	add_child(bits)
+	add_child(gore)
 	Damage.prepare(self)
 	load_map("bunker")
 	if "--shots" in OS.get_cmdline_user_args():
@@ -81,6 +84,7 @@ func load_map(name: String) -> void:
 		level.queue_free()
 	level = Node3D.new()
 	bits.clear()
+	gore.clear()
 	add_child(level)
 	var info := Maps.build(level, name)
 	bound = info.bound
@@ -130,6 +134,7 @@ func add_npc(at: Vector3, kind := "") -> void:
 
 func clear_npcs() -> void:
 	bits.clear()
+	gore.clear()
 	for h in hands:
 		if is_instance_valid(h.held) and h.held is Part:
 			h.release()
@@ -377,6 +382,47 @@ func selftest() -> void:
 		bits.burst(Vector3(0, 1, 0), Vector3.ZERO, 40)
 	await wait(1.5)
 	check("bits are limited and fall", bits.items.size() == 320 and bits.items.all(func(x): return x.pos.y < 0.05))
+	load_map("bunker")
+	await wait(0.3)
+	for n in npcs:
+		n.ai = false
+	gore.spray(Vector3(0, 1.5, -4.6), Vector3.FORWARD, 30, 3.0, 0.2)
+	await wait(1.0)
+	var on_wall := 0
+	for i in gore.used:
+		if absf(gore.log[i].normal.z) > 0.9:
+			on_wall += 1
+	check("drops stain the wall", on_wall > 5)
+	npcs[0].parts.handr.sever(Vector3.ZERO)
+	check("stump pumps blood", gore.streams.size() == 2)
+	await wait(0.5)
+	var limb = npcs[0].parts.handr
+	limb.freeze = true
+	limb.set_physics_process(false)
+	limb.global_position = Vector3(2.0, 0.1, 2.0)
+	await wait(0.5)
+	var marks_before: int = gore.used
+	for i in 12:
+		limb.global_position += Vector3(0.09, 0, 0)
+		await wait(0.1)
+	var smears := 0
+	for i in gore.used:
+		if gore.log[i].smear:
+			smears += 1
+	check("dragging leaves a trail", gore.used > marks_before and smears >= 8)
+	var pool: float = gore.bleeding[limb].size
+	await wait(1.5)
+	check("pool grows under a resting limb", gore.bleeding[limb].size > pool + 0.05)
+	npcs[0].blood = 0.0
+	await wait(0.3)
+	var empty: int = gore.used
+	limb.global_position += Vector3(0.5, 0, 0)
+	await wait(0.3)
+	check("blood runs out", gore.used <= empty + 3 and gore.streams.is_empty())
+	for i in 40:
+		gore.spray(Vector3(0, 1, 0), Vector3.ZERO, 40)
+	await wait(1.5)
+	check("blood is limited", gore.used <= 520 and gore.drops.size() <= 220)
 	if "--keep" not in OS.get_cmdline_user_args():
 		clear_npcs()
 	get_tree().quit(1 if has_meta("failed") else 0)
